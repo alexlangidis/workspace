@@ -40,6 +40,18 @@ button { cursor: pointer; }
 .animate-fade-up { animation: fade-up 700ms cubic-bezier(.22,1,.36,1) both; }
 .animate-fade-up-delayed { animation: fade-up 800ms 100ms cubic-bezier(.22,1,.36,1) both; }
 
+@keyframes picking-card-exit {
+  from { grid-template-rows: 1fr; opacity: 1; transform: translateX(0); }
+  to { grid-template-rows: 0fr; opacity: 0; transform: translateX(20px); }
+}
+
+.picking-card-exit {
+  display: grid;
+  animation: picking-card-exit 260ms ease-in-out both;
+}
+
+.picking-card-exit > div { min-height: 0; overflow: hidden; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }

@@ -1,14 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowRight, FileSpreadsheet, LoaderCircle } from "lucide-react";
+import { ArrowRight, FileSpreadsheet, LoaderCircle, PackageCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { stockListStorage, storageErrorMessage } from "@/lib/storage";
+import { fbsPickListStorage, stockListStorage, storageErrorMessage } from "@/lib/storage";
+import { parseFbsPickList } from "@/lib/xlsx/parseFbsPickList";
 import { parseStockSheets, XLSX_MAX_BYTES } from "@/lib/xlsx/parseStockList";
 
-export function XlsxUpload() {
+const uploadSources = {
+  stock: {
+    id: "xlsx",
+    route: "/checklist/xlsx",
+    storage: stockListStorage,
+    parse: parseStockSheets,
+    icon: FileSpreadsheet,
+    title: "Ανέβασε λίστα αποθέματος FBS",
+    description: "Σύρε ή επίλεξε XLSX με EAN, Name, Marketplace stock και προαιρετικά Category.",
+    resume: "Συνέχισε τη λίστα FBS",
+    replace: "Να αντικατασταθεί η τρέχουσα λίστα XLSX και η πρόοδός της;",
+    inputLabel: "Αρχείο XLSX",
+  },
+  fbs: {
+    id: "fbs-pick",
+    route: "/checklist/fbs",
+    storage: fbsPickListStorage,
+    parse: parseFbsPickList,
+    icon: PackageCheck,
+    title: "Ανέβασε λίστα συλλογής για κατάστημα και FBS",
+    description: "Σύρε ή επίλεξε XLSX με τα ίδια EAN στις B και F. Η C έχει το σύνολο και η G τα τεμάχια FBS. Κενή G σημαίνει 0.",
+    resume: "Συνέχισε τη συλλογή για κατάστημα και FBS",
+    replace: "Να αντικατασταθεί η λίστα συλλογής για κατάστημα και FBS και η πρόοδός της;",
+    inputLabel: "Αρχείο XLSX για συλλογή καταστήματος και FBS",
+  },
+} as const;
+
+export function XlsxUpload({ source = "stock" }: { source?: keyof typeof uploadSources }) {
   const router = useRouter();
+  const { storage, parse, icon: Icon, ...settings } = uploadSources[source];
   const inputRef = useRef<HTMLInputElement>(null);
   const processingRef = useRef(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -18,11 +47,11 @@ export function XlsxUpload() {
 
   useEffect(() => {
     let active = true;
-    void stockListStorage.read().then((list) => {
+    void storage.read().then((list) => {
       if (active) setHasList(!!list?.products.length);
     }).catch(() => { /* Upload reports storage failures when writing. */ });
     return () => { active = false; };
-  }, []);
+  }, [storage]);
 
   async function processFile(file?: File) {
     if (!file || processingRef.current) return;
@@ -43,20 +72,21 @@ export function XlsxUpload() {
       const sheets = await readWorkbook(file).catch(() => {
         throw new Error("Δεν ήταν δυνατή η ανάγνωση του XLSX. Έλεγξε το αρχείο και δοκίμασε ξανά.");
       });
-      const { products, warnings } = parseStockSheets(sheets);
-      const current = await stockListStorage.read().catch((error: unknown) => { throw new Error(storageErrorMessage(error)); });
-      if (current?.products.length && !window.confirm("Να αντικατασταθεί η τρέχουσα λίστα XLSX και η πρόοδός της;")) {
+      const { products, warnings } = parse(sheets);
+      const current = await storage.read().catch((error: unknown) => { throw new Error(storageErrorMessage(error)); });
+      if (current?.products.length && !window.confirm(settings.replace)) {
         setIsProcessing(false);
         processingRef.current = false;
         return;
       }
-      await stockListStorage.write({
+      await storage.write({
         products,
         warnings,
         sourceName: file.name,
         parsedAt: new Date().toISOString(),
+        ...(source === "fbs" && { fbsWorkbook: file }),
       }).catch((error: unknown) => { throw new Error(storageErrorMessage(error)); });
-      router.push("/checklist/xlsx");
+      router.push(settings.route);
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Η εισαγωγή XLSX απέτυχε.");
       setIsProcessing(false);
@@ -71,7 +101,7 @@ export function XlsxUpload() {
   }
 
   return (
-    <section id="xlsx" aria-label="Εισαγωγή XLSX" className="mt-4 scroll-mt-5">
+    <section id={settings.id} aria-label={settings.title} className="mt-4 scroll-mt-5">
       <div
         onDragOver={(event) => { event.preventDefault(); setIsDragging(true); }}
         onDragLeave={(event) => {
@@ -88,19 +118,19 @@ export function XlsxUpload() {
           className="group flex w-full items-center gap-4 px-5 py-5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime disabled:cursor-wait sm:gap-5 sm:px-7"
         >
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-lime/15 text-lime sm:size-14">
-            {isProcessing ? <LoaderCircle size={24} className="animate-spin" /> : <FileSpreadsheet size={24} />}
+            {isProcessing ? <LoaderCircle size={24} className="animate-spin" /> : <Icon size={24} />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-display text-lg font-semibold tracking-[-0.03em] sm:text-xl">
-              {isProcessing ? "Γίνεται επεξεργασία XLSX…" : "Ανέβασε λίστα αποθέματος FBS"}
+              {isProcessing ? "Γίνεται επεξεργασία XLSX…" : settings.title}
             </span>
-            <span className="mt-1 block text-sm leading-5 text-muted">Σύρε ή επίλεξε XLSX με EAN, Name, Marketplace stock και προαιρετικά Category.</span>
+            <span className="mt-1 block text-sm leading-5 text-muted">{settings.description}</span>
           </span>
           <span className="hidden rounded-full border border-paper/20 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-paper/75 sm:inline">XLSX</span>
         </button>
         {hasList && (
-          <Link href="/checklist/xlsx" className="flex items-center justify-between gap-2 border-t border-paper/10 px-5 py-3 text-sm font-semibold text-lime hover:bg-white/5 sm:px-7">
-            Συνέχισε τη λίστα FBS <ArrowRight size={16} />
+          <Link href={settings.route} className="flex items-center justify-between gap-2 border-t border-paper/10 px-5 py-3 text-sm font-semibold text-lime hover:bg-white/5 sm:px-7">
+            {settings.resume} <ArrowRight size={16} />
           </Link>
         )}
       </div>
@@ -108,7 +138,7 @@ export function XlsxUpload() {
         ref={inputRef}
         type="file"
         accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        aria-label="Αρχείο XLSX"
+        aria-label={settings.inputLabel}
         hidden
         onChange={(event) => {
           void processFile(event.target.files?.[0]);

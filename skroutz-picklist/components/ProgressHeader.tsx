@@ -20,9 +20,9 @@ export function ProgressHeader({ productCount, unitCount, pickedUnits, completed
             <span className="text-xs font-medium text-muted">/ {unitCount} τεμ.</span>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">
-              <span className="truncate">{completedProducts} / {productCount} προϊόντα</span>
-              <span className="shrink-0">μένουν {Math.max(0, unitCount - pickedUnits)}</span>
+            <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">
+              <span>{completedProducts} / {productCount} προϊόντα</span>
+              <span className="ml-auto">μένουν {Math.max(0, unitCount - pickedUnits)} τεμ.</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-mint"><div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${progress}%` }} /></div>
           </div>

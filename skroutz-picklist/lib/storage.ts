@@ -6,6 +6,7 @@ const DATABASE_NAME = "skroutz-picklist";
 const STORE_NAME = "orders";
 const ACTIVE_ORDER = "active";
 const ACTIVE_STOCK_LIST = "active-xlsx";
+const ACTIVE_FBS_PICK_LIST = "active-fbs-pick";
 let operations: Promise<unknown> = Promise.resolve();
 
 // Keep saves and deletion ordered, even when scans arrive rapidly.
@@ -112,6 +113,19 @@ export const stockListStorage = {
   }),
   clear: () => enqueue(async () => {
     await transaction("readwrite", store => store.delete(ACTIVE_STOCK_LIST));
+  }),
+};
+
+export const fbsPickListStorage = {
+  read: () => enqueue(async () => {
+    const list = await transaction<StoredOrder | undefined>("readonly", store => store.get(ACTIVE_FBS_PICK_LIST));
+    return list && Array.isArray(list.products) ? list : null;
+  }),
+  write: (list: StoredOrder) => enqueue(async () => {
+    await transaction("readwrite", store => store.put(list, ACTIVE_FBS_PICK_LIST));
+  }),
+  clear: () => enqueue(async () => {
+    await transaction("readwrite", store => store.delete(ACTIVE_FBS_PICK_LIST));
   }),
 };
 

@@ -6,6 +6,7 @@ import { AlertTriangle, Camera, LoaderCircle, X } from "lucide-react";
 type BarcodeScannerProps = {
   onDetected: (value: string) => void;
   onClose: () => void;
+  destinationLabel?: string;
   expectedProduct?: {
     title: string;
     ean: string;
@@ -16,7 +17,7 @@ type ScannerControls = {
   stop: () => void;
 };
 
-export function BarcodeScanner({ onDetected, onClose, expectedProduct }: BarcodeScannerProps) {
+export function BarcodeScanner({ onDetected, onClose, expectedProduct, destinationLabel }: BarcodeScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<ScannerControls | null>(null);
   const handledRef = useRef(false);
@@ -84,7 +85,7 @@ export function BarcodeScanner({ onDetected, onClose, expectedProduct }: Barcode
         <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
           <div>
             <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-teal"><Camera size={14} /> Κάμερα</p>
-            <h2 id="barcode-scanner-title" className="mt-1 font-display text-2xl font-semibold tracking-[-0.05em]">Σκάναρε το barcode</h2>
+            <h2 id="barcode-scanner-title" className="mt-1 font-display text-2xl font-semibold tracking-[-0.05em]">{destinationLabel ? `Σάρωση για ${destinationLabel}` : "Σκάναρε το barcode"}</h2>
             {expectedProduct && (
               <div className="mt-2 max-w-[280px] text-xs font-medium text-muted">
                 <p className="truncate">{expectedProduct.title}</p>

@@ -133,6 +133,7 @@ export default function UploadPage() {
             </div>
             <input ref={inputRef} type="file" accept="application/pdf,.pdf" onChange={onInputChange} className="sr-only" />
             {error && <p className="mt-4 rounded-2xl border border-coral/40 bg-coral/10 px-4 py-3 text-sm text-coral">{error}</p>}
+            <XlsxUpload source="fbs" />
             <XlsxUpload />
           </div>
         </section>

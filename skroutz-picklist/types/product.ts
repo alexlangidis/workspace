@@ -7,6 +7,7 @@ export type Product = {
   quantity: number;
   marketplaceStock?: number;
   pickedQuantity: number;
+  fbsAllocation?: { quantity: number; pickedQuantity: number; originalQuantity?: number };
   completedManually?: boolean;
   removedFromStockList?: boolean;
   image?: string;
@@ -18,6 +19,7 @@ export type StoredOrder = {
   products: Product[];
   sourceName: string;
   parsedAt: string;
+  fbsWorkbook?: Blob;
 };
 
 export type ParseWarning = { productTitle: string; message: string };

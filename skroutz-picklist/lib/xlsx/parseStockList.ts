@@ -7,14 +7,14 @@ export const XLSX_DEFAULT_CATEGORY = "Προϊόντα για συλλογή";
 const requiredHeaders = ["ean", "name", "marketplace stock"];
 const missingHeaders = "Το XLSX πρέπει να έχει τις στήλες EAN, Name και Marketplace stock στην πρώτη γραμμή ενός φύλλου.";
 
-function readInteger(value: CellValue | null | undefined) {
+export function readInteger(value: CellValue | null | undefined) {
   if (typeof value === "number" && Number.isSafeInteger(value)) return value;
   if (typeof value !== "string" || !/^\d+$/.test(value.trim())) return null;
   const number = Number(value);
   return Number.isSafeInteger(number) ? number : null;
 }
 
-function readEan(value: CellValue | null | undefined) {
+export function readEan(value: CellValue | null | undefined) {
   const text = typeof value === "string" ? value.trim() : String(readInteger(value) ?? "");
   return /^\d{8,14}$/.test(text) ? text : null;
 }
