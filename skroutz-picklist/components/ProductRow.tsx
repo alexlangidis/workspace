@@ -151,19 +151,28 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
                       title="Επεξεργασία FBS"
                       aria-label={`Επεξεργασία ποσότητας FBS: ${product.ean}`}
                       aria-expanded={editingFbs}
-                      className={showStepper
-                        ? "grid size-10 place-items-center rounded-xl border border-teal/25 bg-white text-teal transition hover:border-teal aria-expanded:bg-teal aria-expanded:text-white"
-                        : "inline-flex h-10 items-center gap-1.5 rounded-xl bg-teal px-3 text-xs font-bold text-white aria-expanded:bg-ink"}
+                      className={`rounded-xl border border-violet-200 bg-violet-100 text-violet-800 transition hover:bg-violet-200 aria-expanded:border-violet-700 aria-expanded:bg-violet-700 aria-expanded:text-white ${showStepper
+                        ? "grid size-10 place-items-center"
+                        : "inline-flex h-10 items-center gap-1.5 px-3 text-xs font-bold"}`}
                     >
                       <Pencil size={15} aria-hidden="true" />
                       {!showStepper && <span>Τεμάχια</span>}
                     </button>
                   )}
                   {showStepper && <>
-                    <button type="button" onClick={() => onCollect(product.id, destination)} disabled={complete} aria-label={`Σάρωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-teal transition hover:border-teal disabled:cursor-not-allowed disabled:opacity-45">
-                      {complete ? <Check size={16} aria-hidden="true" /> : <ScanLine size={17} aria-hidden="true" />}
-                    </button>
-                    <button type="button" onClick={() => onAdjustDestination(product.id, destination, -1)} disabled={pickedQuantity === 0} aria-label={`Μείωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-45">
+                    {complete ? (
+                      <span className={`grid size-10 place-items-center rounded-xl border ${quantity > 0
+                        ? "border-lime-600/50 bg-lime text-ink shadow-[0_2px_0_#769c2d,inset_0_1px_0_#ffffffb3]"
+                        : "border-line bg-cream text-muted"}`}>
+                        {quantity > 0 ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
+                        <span className="sr-only">{quantity > 0 ? "Ολοκληρώθηκε η συλλογή" : "Δεν υπάρχουν τεμάχια"}</span>
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => onCollect(product.id, destination)} aria-label={`Σάρωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-sky-200 bg-sky-100 text-sky-900 transition hover:bg-sky-200">
+                        <ScanLine size={17} aria-hidden="true" />
+                      </button>
+                    )}
+                    <button type="button" onClick={() => onAdjustDestination(product.id, destination, -1)} disabled={pickedQuantity === 0} aria-label={`Μείωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-coral/35 bg-coral/15 text-[#9c352c] transition enabled:hover:bg-coral/25 disabled:cursor-not-allowed disabled:border-line disabled:bg-cream disabled:text-muted">
                       <Minus size={16} aria-hidden="true" />
                     </button>
                     <button type="button" onClick={() => onAdjustDestination(product.id, destination, 1)} disabled={complete} aria-label={`Αύξηση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl bg-teal text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:bg-line disabled:text-muted">
@@ -172,7 +181,7 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
                   </>}
                   </div>
                   {isFbs && onEditFbsQuantity && quantity !== originalQuantity && (
-                    <button type="button" onClick={() => { onEditFbsQuantity(product.id, originalQuantity); closeFbsEditor(); }} aria-label={`Επαναφορά αρχικής ποσότητας FBS: ${product.ean}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-[11px] font-bold text-ink transition hover:border-teal hover:text-teal">
+                    <button type="button" onClick={() => { onEditFbsQuantity(product.id, originalQuantity); closeFbsEditor(); }} aria-label={`Επαναφορά αρχικής ποσότητας FBS: ${product.ean}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-100 px-2.5 text-[11px] font-bold text-amber-900 transition hover:bg-amber-200">
                       <RotateCcw size={13} aria-hidden="true" /> Επαναφορά
                     </button>
                   )}

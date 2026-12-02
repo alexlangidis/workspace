@@ -634,7 +634,16 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
         ) : <div role="alert" className="mb-6 rounded-2xl border border-coral/40 bg-coral/10 px-4 py-4 text-sm text-coral"><p className="font-bold">Προσοχή: η λίστα δεν είναι πλήρης</p><p className="mt-2">Οι παρακάτω προβληματικές γραμμές δεν μπήκαν στη συλλογή. Η πρόοδος αφορά μόνο τα {products.length} προϊόντα που διαβάστηκαν πλήρως. {settings.warningAdvice}</p><ul className="mt-3 space-y-2">{order.warnings.map((warning, index) => <li key={index}><span className="font-semibold">{warning.productTitle}</span> — {warning.message}</li>)}</ul></div>)}
         {storageError && <div role="alert" className="mb-6 rounded-2xl border border-coral/40 bg-coral/10 px-4 py-3 text-sm text-coral"><p>{storageError}</p><button type="button" className="mt-2 underline" onClick={() => { void storage.write(order).then(() => setStorageError("")).catch((error: unknown) => setStorageError(storageErrorMessage(error))); }}>Επανάληψη αποθήκευσης</button></div>}
         <div className="mb-7">
-          <button type="button" onClick={() => router.push(settings.home)} className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-muted transition hover:text-teal"><ArrowLeft size={14} /> {isXlsx ? "αρχική" : "νέα εισαγωγή"}</button>
+          <button
+            type="button"
+            onClick={() => router.push(settings.home)}
+            className={`mb-4 inline-flex items-center gap-2 transition ${isFbs
+              ? "min-h-11 rounded-xl border border-teal/20 bg-white px-3 text-sm font-semibold text-teal hover:border-teal/50 hover:bg-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              : "text-xs font-bold uppercase tracking-[0.15em] text-muted hover:text-teal"}`}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {isXlsx ? "Αρχική" : "Νέα εισαγωγή"}
+          </button>
           <h1 className="font-display text-4xl font-semibold tracking-[-0.07em] sm:text-5xl">{settings.title}</h1>
           <p className="mt-2 text-sm text-muted">{order.sourceName} <span className="mx-2 text-line">·</span> έτοιμη για συλλογή</p>
           {isFbs && <FbsWorkbookExport order={order} onAttach={attachFbsWorkbook} />}
