@@ -21,8 +21,8 @@ const stockFilters = [...filters, { id: "removed", label: "Αφαιρεμένα"
 export function FilterControls({ filter, search, onFilterChange, onSearchChange, searchPlaceholder = "Αναζήτηση EAN, MPN ή τίτλου", showRemoved = false }: FilterControlsProps) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-wrap rounded-2xl bg-mint p-1">
-        {(showRemoved ? stockFilters : filters).map((item) => <button key={item.id} type="button" onClick={() => onFilterChange(item.id)} className={`rounded-xl px-2.5 py-2.5 text-sm font-bold transition sm:px-4 ${filter === item.id ? "bg-teal text-white shadow-sm" : "text-muted hover:text-ink"}`}>{item.label}</button>)}
+      <div className="flex flex-wrap rounded-2xl bg-mint p-1 [.fbs-checklist_&]:gap-2">
+        {(showRemoved ? stockFilters : filters).map((item) => <button key={item.id} type="button" onClick={() => onFilterChange(item.id)} className={`rounded-xl px-2.5 py-2.5 text-sm font-bold transition sm:px-4 max-[360px]:[.fbs-checklist_&]:px-2 ${filter === item.id ? "bg-teal text-white shadow-sm" : "text-muted hover:text-ink"}`}>{item.label}</button>)}
       </div>
       <label className="flex h-12 min-w-0 items-center gap-3 rounded-2xl border border-line bg-white px-4 text-muted shadow-sm sm:w-[310px]">
         <Search size={18} />

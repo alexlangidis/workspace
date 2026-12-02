@@ -32,6 +32,39 @@ body { margin: 0; background: var(--cream); font-family: var(--font-sans); }
 button, input { font: inherit; }
 button { cursor: pointer; }
 
+@layer components {
+  .fbs-checklist button {
+    box-shadow: inset 0 0 0 1px rgb(16 32 29 / 10%),
+      inset 0 1px 0 rgb(255 255 255 / 28%),
+      0 2px 0 rgb(16 32 29 / 17%),
+      0 4px 7px rgb(16 32 29 / 9%);
+    transition: background-color 140ms, border-color 140ms, color 140ms,
+      box-shadow 140ms, translate 140ms, filter 140ms;
+  }
+
+  .fbs-checklist button:disabled {
+    cursor: not-allowed;
+    box-shadow: inset 0 0 0 1px rgb(16 32 29 / 9%), 0 1px 0 rgb(16 32 29 / 10%);
+  }
+
+  @media (hover: hover) {
+    .fbs-checklist button:enabled:hover {
+      box-shadow: inset 0 0 0 1px rgb(16 32 29 / 14%),
+        inset 0 1px 0 rgb(255 255 255 / 32%),
+        0 3px 0 rgb(16 32 29 / 19%),
+        0 6px 10px rgb(16 32 29 / 15%);
+      filter: brightness(1.05);
+      translate: 0 -1px;
+    }
+  }
+
+  .fbs-checklist button:enabled:active {
+    box-shadow: inset 0 1px 2px rgb(16 32 29 / 18%), 0 1px 0 rgb(16 32 29 / 13%);
+    filter: brightness(0.98);
+    translate: 0 1px;
+  }
+}
+
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }

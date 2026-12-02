@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { AlertTriangle, ArrowLeft, ArrowUp, Camera, Check, FilePlus2, RotateCcw, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref, type SetStateAction } from "react";
+import { AlertTriangle, ArrowLeft, ArrowUp, Camera, Check, FilePlus2, Keyboard, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { FbsWorkbookExport } from "@/components/FbsWorkbookExport";
@@ -14,6 +14,7 @@ import { clearStoredOrder, fbsPickListStorage, readStoredOrder, stockListStorage
 import type { Product, StoredOrder } from "@/types/product";
 
 type Feedback = { type: "success" | "error"; title: string; detail?: string };
+type PendingReturn = { id: string; destination?: PickDestination };
 
 const checklistSources = {
   pdf: {
@@ -63,6 +64,40 @@ function matchesSearch(product: Product, query: string, isXlsx: boolean) {
     .some((value) => value.toLowerCase().includes(query));
 }
 
+function EanEntryForm({ onScan, formRef, className }: {
+  onScan: (ean: string) => void;
+  formRef?: Ref<HTMLFormElement>;
+  className: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <form
+      ref={formRef}
+      aria-label="Σάρωση EAN"
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 ${className}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const input = inputRef.current;
+        const ean = input?.value.trim();
+        if (!input || !ean) return;
+        input.value = "";
+        input.focus({ preventScroll: true });
+        onScan(ean);
+      }}
+    >
+      <label className="grid min-w-0 gap-1 text-xs font-bold">
+        Κωδικός EAN
+        <input ref={inputRef} inputMode="numeric" autoComplete="off" className="h-11 w-full min-w-0 rounded-lg border border-line px-3 text-sm focus:border-teal focus:outline-1 focus:outline-offset-0 focus:outline-teal" />
+      </label>
+      <button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#8cb73c] bg-linear-to-b from-[#e4ffa5] to-lime px-3 font-semibold text-ink shadow-[0_3px_0_#769c2d,0_5px_9px_#10201d24,inset_0_1px_0_#ffffffb3] transition hover:from-[#edffc0] active:translate-y-0.5 active:shadow-[0_1px_0_#769c2d,inset_0_1px_2px_#10201d24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal">
+        <Check size={17} aria-hidden="true" />
+        Καταχώριση
+      </button>
+    </form>
+  );
+}
+
 export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeof checklistSources }) {
   const router = useRouter();
   const settings = checklistSources[source];
@@ -89,8 +124,18 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
   const [scannerTargetId, setScannerTargetId] = useState<string | null>(null);
   const [scannerDestination, setScannerDestination] = useState<PickDestination>();
   const [scannedCard, setScannedCard] = useState<{ id: string } | null>(null);
-  const scanInputRef = useRef<HTMLInputElement>(null);
+  const eanFormRef = useRef<HTMLFormElement>(null);
+  const quickEanDialogRef = useRef<HTMLDialogElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const [showQuickEan, setShowQuickEan] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [pendingReturn, setPendingReturn] = useState<PendingReturn | null>(null);
+  const pendingReturnDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = pendingReturnDialogRef.current;
+    if (pendingReturn && dialog && !dialog.open) dialog.showModal();
+  }, [pendingReturn]);
 
   useEffect(() => {
     let cancelled = false;
@@ -136,6 +181,28 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  const hasOrder = !!order;
+  useEffect(() => {
+    const form = eanFormRef.current;
+    const progressBar = progressBarRef.current;
+    if (!isFbs || !hasOrder || isLoading || !form || !progressBar) return;
+
+    const updateQuickEanVisibility = () => {
+      setShowQuickEan(form.getBoundingClientRect().bottom <= progressBar.getBoundingClientRect().bottom);
+    };
+
+    const resizeObserver = new ResizeObserver(updateQuickEanVisibility);
+    resizeObserver.observe(form);
+    resizeObserver.observe(progressBar);
+    window.addEventListener("scroll", updateQuickEanVisibility, { passive: true });
+    window.addEventListener("resize", updateQuickEanVisibility);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("scroll", updateQuickEanVisibility);
+      window.removeEventListener("resize", updateQuickEanVisibility);
+    };
+  }, [hasOrder, isFbs, isLoading]);
 
   const allProducts = useMemo(() => order?.products ?? [], [order]);
   const products = useMemo(() => isXlsx ? allProducts.filter((product) => !product.removedFromStockList) : allProducts, [allProducts, isXlsx]);
@@ -312,6 +379,11 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     showScanFeedback(next === product.quantity ? { type: "success", title: `Ολοκληρώθηκε: ${product.title}` } : { type: "success", title: `Προστέθηκε: ${product.title}`, detail: `${next} / ${product.quantity}` });
   }, [isFbs, products, settings.missingProduct, showScanFeedback, showScannedCard, updateDestination, updateQuantity]);
 
+  function submitQuickEan(ean: string) {
+    quickEanDialogRef.current?.close();
+    handleScan(ean);
+  }
+
   const scannerTargetProduct = useMemo(
     () => (scannerTargetId ? products.find((product) => product.id === scannerTargetId) : undefined),
     [products, scannerTargetId],
@@ -342,6 +414,31 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     if (resetPickedProgress(product) === product) return;
     updatePickingProducts((item) => item.id === id ? resetPickedProgress(item) : item);
     setFeedback({ type: "success", title: "Επέστρεψε στα εκκρεμή", detail: product.ean || product.title });
+  }
+
+  function closePendingReturn() {
+    setPendingReturn(null);
+    pendingReturnDialogRef.current?.close();
+  }
+
+  function confirmPendingReturn() {
+    if (!pendingReturn) return;
+    const { id, destination } = pendingReturn;
+    closePendingReturn();
+    if (destination) {
+      updateDestination(id, destination, -1);
+    } else {
+      returnToPending(id);
+    }
+  }
+
+  function handleDestinationAdjustment(id: string, destination: PickDestination, change: number) {
+    const product = change < 0 ? products.find((item) => item.id === id) : undefined;
+    if (product && isProductComplete(product)) {
+      setPendingReturn({ id, destination });
+      return;
+    }
+    updateDestination(id, destination, change);
   }
 
   function resetProgress() {
@@ -418,13 +515,15 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
       : "Ανέβασε ένα XLSX για να ξεκινήσεις νέα συλλογή.";
   }
 
+  const checklistClass = isFbs ? "fbs-checklist min-h-screen bg-cream" : "min-h-screen bg-cream";
+
   if (isLoading || (!order && storageError)) {
-    return <main className="min-h-screen bg-cream px-5 py-12 text-center text-ink"><Logo /><p role="status" className="mt-12">{isLoading ? "Φόρτωση αποθηκευμένης λίστας…" : storageError}</p>{!isLoading && <button type="button" className="mt-6 rounded-xl bg-teal px-5 py-3 text-white" onClick={() => window.location.reload()}>Δοκίμασε ξανά</button>}</main>;
+    return <main className={`${checklistClass} px-5 py-12 text-center text-ink`}><Logo /><p role="status" className="mt-12">{isLoading ? "Φόρτωση αποθηκευμένης λίστας…" : storageError}</p>{!isLoading && <button type="button" className="mt-6 rounded-xl bg-teal px-5 py-3 text-white" onClick={() => window.location.reload()}>Δοκίμασε ξανά</button>}</main>;
   }
 
   if (!order) {
     return (
-      <main className="min-h-screen bg-cream px-5 py-5 sm:px-8 lg:px-12">
+      <main className={`${checklistClass} px-5 py-5 sm:px-8 lg:px-12`}>
         <div className="mx-auto flex min-h-[90vh] max-w-5xl flex-col"><header><Logo /></header><div className="flex flex-1 flex-col items-center justify-center text-center"><div className="grid size-16 place-items-center rounded-2xl bg-mint text-teal"><FilePlus2 size={27} /></div><h1 className="mt-6 font-display text-4xl font-semibold tracking-[-0.06em] text-ink">{settings.emptyTitle}</h1><p className="mt-3 max-w-md text-muted">{settings.emptyDescription}</p><button type="button" onClick={() => router.push(settings.home)} className="mt-8 rounded-2xl bg-teal px-5 py-3 text-sm font-bold text-white transition hover:bg-ink">Ανέβασε {settings.format}</button></div></div>
       </main>
     );
@@ -444,7 +543,54 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
   );
 
   return (
-    <main className="min-h-screen bg-cream text-ink">
+    <main className={`${checklistClass} text-ink`}>
+      {isFbs && (
+        <dialog
+          ref={quickEanDialogRef}
+          aria-labelledby="quick-ean-title"
+          closedby="any"
+          onClick={(event) => {
+            const dialog = event.currentTarget;
+            if ("closedBy" in HTMLDialogElement.prototype || event.target !== dialog) return;
+            const { left, right, top, bottom } = dialog.getBoundingClientRect();
+            if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) {
+              dialog.close();
+            }
+          }}
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-white p-4 text-ink shadow-xl backdrop:bg-ink/60 sm:p-5"
+        >
+          <h2 id="quick-ean-title" className="pr-10 font-display text-xl font-bold">Καταχώριση EAN</h2>
+          <EanEntryForm onScan={submitQuickEan} className="mt-4 max-[360px]:grid-cols-1" />
+          <button type="button" onClick={() => quickEanDialogRef.current?.close()} aria-label="Κλείσιμο καταχώρισης EAN" className="absolute right-4 top-4 grid size-8 place-items-center rounded-lg border border-line bg-white text-muted hover:text-teal">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </dialog>
+      )}
+      {isFbs && (
+        <dialog
+          ref={pendingReturnDialogRef}
+          aria-labelledby="pending-return-title"
+          aria-describedby="pending-return-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            closePendingReturn();
+          }}
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-line bg-white p-5 text-ink shadow-xl backdrop:bg-ink/60"
+        >
+          <h2 id="pending-return-title" className="font-display text-xl font-bold">Επιστροφή στα εκκρεμή;</h2>
+          <p id="pending-return-description" className="mt-2 text-sm leading-relaxed text-ink/80">
+            Το προϊόν θα επιστρέψει στα εκκρεμή. {pendingReturn?.destination === "store"
+              ? "Θα αφαιρεθεί ένα τεμάχιο από τη συλλογή για το κατάστημα."
+              : pendingReturn?.destination === "fbs"
+                ? "Θα αφαιρεθεί ένα τεμάχιο από τη συλλογή για FBS."
+                : "Η πρόοδος συλλογής του προϊόντος θα μηδενιστεί."}
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <button type="button" onClick={closePendingReturn} className="min-h-11 rounded-xl border border-line px-2 font-semibold transition hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal">Ακύρωση</button>
+            <button type="button" onClick={confirmPendingReturn} className="min-h-11 rounded-xl bg-teal px-2 font-semibold text-white transition hover:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal">Επιβεβαίωση</button>
+          </div>
+        </dialog>
+      )}
       {isScannerOpen && (
         <BarcodeScanner
           expectedProduct={scannerTargetProduct}
@@ -456,7 +602,26 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
       )}
       {showScrollTop && <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="fixed bottom-5 left-5 z-30 grid size-10 place-items-center rounded-xl border border-line bg-white/95 text-muted shadow-lg backdrop-blur transition hover:border-teal hover:bg-teal hover:text-white sm:bottom-7 sm:left-8" aria-label="Επιστροφή στην κορυφή" title="Πάνω"><ArrowUp size={17} /></button>}
       <header className="sticky top-0 z-20 border-b border-line/80 bg-cream/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-4 sm:px-8 lg:px-12"><Logo /><div className="flex items-center gap-2"><button type="button" onClick={resetProgress} className="hidden items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-muted transition hover:bg-white hover:text-ink sm:flex"><RotateCcw size={15} /> Μηδενισμός προόδου</button><button type="button" onClick={newOrder} className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-xs font-bold text-ink transition hover:border-coral hover:text-coral"><FilePlus2 size={15} /> <span className="hidden sm:inline">{settings.newList}</span><span className="sm:hidden">Νέα</span></button></div></div>
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-5 py-4 sm:gap-4 sm:px-8 lg:px-12">
+          <Logo />
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={resetProgress}
+              aria-label="Μηδενισμός προόδου"
+              title="Μηδενισμός προόδου"
+              className={isFbs
+                ? "inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-xl border border-line bg-white text-ink transition hover:border-teal hover:text-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal min-[400px]:px-3"
+                : "hidden items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-muted transition hover:bg-white hover:text-ink sm:flex"
+              }
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              {isFbs && <span className="hidden min-[400px]:inline sm:hidden">Μηδενισμός</span>}
+              <span className="hidden whitespace-nowrap sm:inline">Μηδενισμός προόδου</span>
+            </button>
+            <button type="button" onClick={newOrder} className="flex items-center gap-2 whitespace-nowrap rounded-xl border border-line bg-white px-3 py-2 text-xs font-bold text-ink transition hover:border-coral hover:text-coral"><FilePlus2 size={15} /> <span className="hidden sm:inline">{settings.newList}</span><span className="sm:hidden">Νέα</span></button>
+          </div>
+        </div>
       </header>
       <div className="mx-auto max-w-[1440px] px-5 pb-16 pt-7 sm:px-8 lg:px-12 lg:pt-10">
         {!!order.warnings?.length && (isFbs ? (
@@ -475,7 +640,7 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
           {isFbs && <FbsWorkbookExport order={order} onAttach={attachFbsWorkbook} />}
         </div>
         {!isFbs && feedbackNotice}
-        <div className="sticky top-[73px] z-10 -mx-5 mb-1 border-y border-line/80 bg-cream/90 px-5 py-2 backdrop-blur-md sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
+        <div ref={progressBarRef} className="sticky top-[73px] z-10 -mx-5 mb-1 border-y border-line/80 bg-cream/90 px-5 py-2 backdrop-blur-md sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
           <div className="mx-auto max-w-[1440px]">
             {!isFbs && !!order.warnings?.length && <p className="mb-2 text-xs font-bold text-coral">Μερική λίστα · {order.warnings.length} προβληματικές γραμμές — έλεγξε το {settings.format}</p>}
             <ProgressHeader compact productCount={products.length} unitCount={unitCount} pickedUnits={pickedUnits} completedProducts={completedProducts} />
@@ -485,40 +650,36 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
                   <span className="rounded-lg border border-line bg-white px-2.5 py-1">Κατάστημα {pickedUnits - fbsProgress.pickedQuantity} / {unitCount - fbsProgress.quantity} τεμ.</span>
                   <span className="rounded-lg border border-teal/20 bg-mint px-2.5 py-1">FBS {fbsProgress.pickedQuantity} / {fbsProgress.quantity} τεμ.</span>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Σάρωση με κάμερα"
-                  onClick={() => openProductScanner(null)}
-                  className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal px-3 text-sm font-bold text-white transition hover:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-                >
-                  <Camera size={19} aria-hidden="true" />
-                  <span className="hidden min-[380px]:inline">Σάρωση</span>
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {showQuickEan && (
+                    <button
+                      type="button"
+                      aria-label="Καταχώριση EAN"
+                      aria-haspopup="dialog"
+                      title="Καταχώριση EAN"
+                      onClick={() => quickEanDialogRef.current?.showModal()}
+                      className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[#8cb73c] bg-linear-to-b from-[#e4ffa5] to-lime px-3 text-sm font-bold text-ink transition hover:from-[#edffc0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                    >
+                      <Keyboard size={18} aria-hidden="true" />
+                      <span className="hidden min-[520px]:inline">Καταχώριση</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Σάρωση με κάμερα"
+                    onClick={() => openProductScanner(null)}
+                    className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal px-3 text-sm font-bold text-white transition hover:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  >
+                    <Camera size={19} aria-hidden="true" />
+                    <span className="hidden min-[380px]:inline">Σάρωση</span>
+                  </button>
+                </div>
               </div>
             )}
             {isFbs && feedbackNotice}
           </div>
         </div>
-        {isFbs && (
-          <form
-            aria-label="Σάρωση EAN"
-            className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-2xl border border-line bg-white p-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const input = scanInputRef.current;
-              if (!input || !input.value.trim()) return;
-              handleScan(input.value);
-              input.value = "";
-              input.focus();
-            }}
-          >
-            <label className="grid min-w-0 gap-1 text-xs font-bold">
-              Κωδικός EAN
-              <input ref={scanInputRef} inputMode="numeric" autoComplete="off" className="h-10 w-full min-w-0 rounded-lg border border-line px-3 text-sm" />
-            </label>
-            <button type="submit" className="h-10 rounded-lg border border-teal/20 bg-white px-3 text-sm font-bold text-teal transition hover:bg-mint">Καταχώριση</button>
-          </form>
-        )}
+        {isFbs && <EanEntryForm onScan={handleScan} formRef={eanFormRef} className="mt-6 rounded-2xl border border-line bg-white p-4" />}
         <div className="mt-7">
           <FilterControls
             filter={filter}
@@ -548,11 +709,13 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
                       product={departing ?? product}
                       onChangeQuantity={updateQuantity}
                       onCollect={openProductScanner}
-                      onAdjustDestination={isFbs ? updateDestination : undefined}
+                      onAdjustDestination={isFbs ? handleDestinationAdjustment : undefined}
                       onEditFbsQuantity={isFbs ? updateFbsQuantity : undefined}
                       onToggleCompletion={isXlsx ? toggleCompletion : undefined}
                       onSetRemoved={isXlsx ? setProductRemoved : undefined}
-                      onReturnToPending={departing && filter === "pending" ? undefined : returnToPending}
+                      onReturnToPending={departing && filter === "pending" ? undefined : isFbs
+                        ? (id) => setPendingReturn({ id })
+                        : returnToPending}
                     />
                   );
                   if (!isFbs) return card;

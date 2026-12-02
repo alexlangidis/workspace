@@ -143,17 +143,6 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <div className="flex items-center gap-1">
-                  {showStepper && <>
-                    <button type="button" onClick={() => onCollect(product.id, destination)} disabled={complete} aria-label={`Σάρωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-teal transition hover:border-teal disabled:cursor-not-allowed disabled:opacity-45">
-                      {complete ? <Check size={16} aria-hidden="true" /> : <ScanLine size={17} aria-hidden="true" />}
-                    </button>
-                    <button type="button" onClick={() => onAdjustDestination(product.id, destination, -1)} disabled={pickedQuantity === 0} aria-label={`Μείωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-45">
-                      <Minus size={16} aria-hidden="true" />
-                    </button>
-                    <button type="button" onClick={() => onAdjustDestination(product.id, destination, 1)} disabled={complete} aria-label={`Αύξηση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl bg-teal text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:bg-line disabled:text-muted">
-                      <Plus size={16} aria-hidden="true" />
-                    </button>
-                  </>}
                   {isFbs && onEditFbsQuantity && (
                     <button
                       ref={editButtonRef}
@@ -170,6 +159,17 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
                       {!showStepper && <span>Τεμάχια</span>}
                     </button>
                   )}
+                  {showStepper && <>
+                    <button type="button" onClick={() => onCollect(product.id, destination)} disabled={complete} aria-label={`Σάρωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-teal transition hover:border-teal disabled:cursor-not-allowed disabled:opacity-45">
+                      {complete ? <Check size={16} aria-hidden="true" /> : <ScanLine size={17} aria-hidden="true" />}
+                    </button>
+                    <button type="button" onClick={() => onAdjustDestination(product.id, destination, -1)} disabled={pickedQuantity === 0} aria-label={`Μείωση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-45">
+                      <Minus size={16} aria-hidden="true" />
+                    </button>
+                    <button type="button" onClick={() => onAdjustDestination(product.id, destination, 1)} disabled={complete} aria-label={`Αύξηση για ${label}: ${product.ean}`} className="grid size-10 place-items-center rounded-xl bg-teal text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:bg-line disabled:text-muted">
+                      <Plus size={16} aria-hidden="true" />
+                    </button>
+                  </>}
                   </div>
                   {isFbs && onEditFbsQuantity && quantity !== originalQuantity && (
                     <button type="button" onClick={() => { onEditFbsQuantity(product.id, originalQuantity); closeFbsEditor(); }} aria-label={`Επαναφορά αρχικής ποσότητας FBS: ${product.ean}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-[11px] font-bold text-ink transition hover:border-teal hover:text-teal">
@@ -183,7 +183,7 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
           })}
           {editingFbs && onEditFbsQuantity && <FbsQuantityEditor product={product} onSave={onEditFbsQuantity} onClose={closeFbsEditor} />}
           {canReturnToPending && (
-            <button type="button" onClick={() => { closeFbsEditor(); onReturnToPending?.(product.id); }} aria-label={`Επιστροφή στα εκκρεμή: ${product.ean}`} className="inline-flex h-11 w-full items-center justify-center gap-2 border-t border-teal/20 bg-teal/10 text-sm font-bold text-teal transition hover:bg-teal/20 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-teal">
+            <button type="button" onClick={() => onReturnToPending?.(product.id)} aria-label={`Επιστροφή στα εκκρεμή: ${product.ean}`} className="inline-flex h-11 w-full items-center justify-center gap-2 border-t border-teal/20 bg-teal/10 text-sm font-bold text-teal transition hover:bg-teal/20 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-teal">
               <Undo2 size={16} aria-hidden="true" /> Στα εκκρεμή
             </button>
           )}
