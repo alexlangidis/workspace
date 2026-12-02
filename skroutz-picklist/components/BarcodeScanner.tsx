@@ -7,6 +7,7 @@ type BarcodeScannerProps = {
   onDetected: (value: string) => void;
   onClose: () => void;
   destinationLabel?: string;
+  instructions?: string;
   expectedProduct?: {
     title: string;
     ean: string;
@@ -17,7 +18,7 @@ type ScannerControls = {
   stop: () => void;
 };
 
-export function BarcodeScanner({ onDetected, onClose, expectedProduct, destinationLabel }: BarcodeScannerProps) {
+export function BarcodeScanner({ onDetected, onClose, expectedProduct, destinationLabel, instructions }: BarcodeScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<ScannerControls | null>(null);
   const handledRef = useRef(false);
@@ -80,8 +81,8 @@ export function BarcodeScanner({ onDetected, onClose, expectedProduct, destinati
   }, [attempt, onDetected]);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="barcode-scanner-title">
-      <div className="w-full max-w-lg overflow-hidden rounded-[28px] border border-white/10 bg-paper text-ink shadow-2xl">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/85 p-2 backdrop-blur-sm sm:p-4" role="dialog" aria-modal="true" aria-labelledby="barcode-scanner-title">
+      <div className="max-h-[calc(100dvh-1rem)] w-full max-w-2xl overflow-y-auto rounded-[28px] border border-white/10 bg-paper text-ink shadow-2xl sm:max-h-[calc(100dvh-2rem)]">
         <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
           <div>
             <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-teal"><Camera size={14} /> Κάμερα</p>
@@ -96,10 +97,10 @@ export function BarcodeScanner({ onDetected, onClose, expectedProduct, destinati
           <button type="button" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-xl border border-line text-muted transition hover:border-ink hover:text-ink" aria-label="Κλείσιμο scanner"><X size={19} /></button>
         </div>
 
-        <div className="relative aspect-[4/3] overflow-hidden bg-ink">
+        <div className="relative aspect-square max-h-[58dvh] w-full overflow-hidden bg-ink sm:aspect-[4/3]">
           <video ref={videoRef} autoPlay muted playsInline className="size-full object-cover" aria-label="Προεπισκόπηση κάμερας για barcode" />
-          <div className="pointer-events-none absolute inset-0 grid place-items-center p-10">
-            <div className="relative aspect-[2.8/1] w-full max-w-sm rounded-2xl border-2 border-lime shadow-[0_0_0_999px_rgba(16,32,29,0.38)]">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center p-3 sm:p-5">
+            <div className="relative aspect-[2.35/1] max-h-[80%] w-full max-w-lg rounded-2xl border-2 border-lime shadow-[0_0_0_999px_rgba(16,32,29,0.38)]">
               <span className="absolute inset-x-5 top-1/2 h-px animate-pulse bg-lime/90" />
             </div>
           </div>
@@ -109,9 +110,9 @@ export function BarcodeScanner({ onDetected, onClose, expectedProduct, destinati
         </div>
 
         <p className="px-5 py-4 text-center text-xs font-medium leading-5 text-muted sm:px-6">
-          {expectedProduct
+          {instructions ?? (expectedProduct
             ? `Σκάναρε το EAN ${expectedProduct.ean}. Αν είναι σωστό, η ποσότητα αυτού του προϊόντος θα αυξηθεί κατά 1.`
-            : "Κράτησε το barcode μέσα στο πλαίσιο. Αν είναι EAN της παραγγελίας, η ποσότητα θα αυξηθεί αυτόματα κατά 1."}
+            : "Κράτησε το barcode μέσα στο πλαίσιο. Αν είναι EAN της παραγγελίας, η ποσότητα θα αυξηθεί αυτόματα κατά 1.")}
         </p>
       </div>
     </div>

@@ -69,9 +69,9 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
   const { storage } = settings;
   const isXlsx = source === "xlsx";
   const isFbs = source === "fbs";
-  const [{ order, exitingIds }, setChecklist] = useState<{ order: StoredOrder | null; exitingIds: ReadonlySet<string> }>({
+  const [{ order, exitingCards }, setChecklist] = useState<{ order: StoredOrder | null; exitingCards: ReadonlyMap<string, Product> }>({
     order: null,
-    exitingIds: new Set(),
+    exitingCards: new Map(),
   });
   const setOrder = useCallback((action: SetStateAction<StoredOrder | null>) => {
     setChecklist((current) => {
@@ -88,7 +88,7 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scannerTargetId, setScannerTargetId] = useState<string | null>(null);
   const [scannerDestination, setScannerDestination] = useState<PickDestination>();
-  const [scanDestination, setScanDestination] = useState<PickDestination | "">("");
+  const [scannedCard, setScannedCard] = useState<{ id: string } | null>(null);
   const scanInputRef = useRef<HTMLInputElement>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -121,6 +121,17 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
   }, [feedback]);
 
   useEffect(() => {
+    if (!scannedCard) return;
+    const card = document.getElementById(scannedCard.id);
+    if (!card) return;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [scannedCard]);
+
+  useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 420);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -148,23 +159,37 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     )) } : current);
   }, [setOrder]);
 
-  const updateDestination = useCallback((id: string, destination: PickDestination, change: number) => {
+  const updatePickingProducts = useCallback((update: (product: Product) => Product) => {
     if (leavingRef.current) return;
-    const animate = isFbs && filter === "pending" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const showCompleted = filter === "completed";
+    const animate = isFbs && (filter === "pending" || showCompleted) &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const query = search.trim().toLowerCase();
     setChecklist((current) => {
       if (!current.order) return current;
-      const product = current.order.products.find((item) => item.id === id);
-      if (!product) return current;
-      const next = adjustDestinationProgress(product, destination, change);
-      if (next === product) return current;
-      const exits = animate && !isProductComplete(product) && isProductComplete(next) && matchesSearch(next, query, false);
-      return {
-        order: { ...current.order, products: current.order.products.map((item) => item.id === id ? next : item) },
-        exitingIds: exits ? new Set(current.exitingIds).add(id) : current.exitingIds,
-      };
+      const departing = new Map(current.exitingCards);
+      let changed = false;
+      const products = current.order.products.map((product) => {
+        const next = update(product);
+        if (next === product) return product;
+        changed = true;
+        const completed = isProductComplete(next);
+        if (completed !== isProductComplete(product)) {
+          if (completed === showCompleted) {
+            departing.delete(product.id);
+          } else if (animate && matchesSearch(product, query, false)) {
+            departing.set(product.id, showCompleted ? product : next);
+          }
+        }
+        return next;
+      });
+      return changed ? { order: { ...current.order, products }, exitingCards: departing } : current;
     });
   }, [filter, isFbs, search]);
+
+  const updateDestination = useCallback((id: string, destination: PickDestination, change: number) => {
+    updatePickingProducts((product) => product.id === id ? adjustDestinationProgress(product, destination, change) : product);
+  }, [updatePickingProducts]);
 
   const updateFbsQuantity = useCallback((id: string, quantity: number) => {
     if (leavingRef.current) return;
@@ -211,6 +236,18 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     setFeedback(nextFeedback);
   }, []);
 
+  const clearExits = useCallback(() => {
+    setChecklist((current) => current.exitingCards.size ? { ...current, exitingCards: new Map() } : current);
+  }, []);
+
+  const showScannedCard = useCallback((product: Product) => {
+    clearExits();
+    if (filter !== "all") setFilter("pending");
+    if (!matchesSearch(product, search.trim().toLowerCase(), false)) setSearch("");
+    setFeedback(null);
+    setScannedCard({ id: product.id });
+  }, [clearExits, filter, search]);
+
   const handleScan = useCallback((rawValue: string, targetProductId?: string | null, destination?: PickDestination) => {
     const ean = normalizeCode(rawValue);
     if (!ean) return;
@@ -231,9 +268,24 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
       showScanFeedback({ type: "error", title: settings.missingProduct, detail: `EAN: ${ean}` });
       return;
     }
-    if (destination) {
-      const { quantity, pickedQuantity } = getDestinationProgress(product, destination);
-      const label = destinationLabels[destination];
+    const wholeFbsList = isFbs && !targetProductId;
+    if (wholeFbsList) {
+      if (isProductComplete(product)) {
+        showScanFeedback({ type: "error", title: "Το προϊόν έχει ήδη ολοκληρωθεί", detail: `EAN: ${ean}` });
+        return;
+      }
+      if (product.quantity > 1) {
+        showScannedCard(product);
+        return;
+      }
+    }
+
+    const pickDestination = wholeFbsList
+      ? (getDestinationProgress(product, "fbs").quantity > 0 ? "fbs" : "store")
+      : destination;
+    if (pickDestination) {
+      const { quantity, pickedQuantity } = getDestinationProgress(product, pickDestination);
+      const label = destinationLabels[pickDestination];
       if (quantity === 0 || pickedQuantity >= quantity) {
         showScanFeedback({
           type: "error",
@@ -242,7 +294,7 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
         });
         return;
       }
-      updateDestination(product.id, destination, 1);
+      updateDestination(product.id, pickDestination, 1);
       showScanFeedback({
         type: "success",
         title: product.pickedQuantity + 1 === product.quantity ? `Ολοκληρώθηκε: ${ean}` : `Προστέθηκε για ${label}: ${ean}`,
@@ -258,7 +310,7 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     const next = product.pickedQuantity + 1;
     updateQuantity(product.id, next);
     showScanFeedback(next === product.quantity ? { type: "success", title: `Ολοκληρώθηκε: ${product.title}` } : { type: "success", title: `Προστέθηκε: ${product.title}`, detail: `${next} / ${product.quantity}` });
-  }, [products, settings.missingProduct, showScanFeedback, updateDestination, updateQuantity]);
+  }, [isFbs, products, settings.missingProduct, showScanFeedback, showScannedCard, updateDestination, updateQuantity]);
 
   const scannerTargetProduct = useMemo(
     () => (scannerTargetId ? products.find((product) => product.id === scannerTargetId) : undefined),
@@ -287,34 +339,23 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     if (leavingRef.current) return;
     const product = products.find((item) => item.id === id);
     if (!product) return;
-    const updated = resetPickedProgress(product);
-    if (updated === product) return;
-    setOrder((current) => current ? { ...current, products: current.products.map((item) => item.id === id ? updated : item) } : current);
+    if (resetPickedProgress(product) === product) return;
+    updatePickingProducts((item) => item.id === id ? resetPickedProgress(item) : item);
     setFeedback({ type: "success", title: "Επέστρεψε στα εκκρεμή", detail: product.ean || product.title });
   }
 
   function resetProgress() {
     if (leavingRef.current) return;
     if (!window.confirm("Να μηδενιστεί η πρόοδος συλλογής;")) return;
-    clearExits();
-    setOrder((current) => current ? { ...current, products: current.products.map((product) => ({
-      ...product,
-      pickedQuantity: 0,
-      ...(product.completedManually && { completedManually: false }),
-      ...(product.fbsAllocation && { fbsAllocation: { ...product.fbsAllocation, pickedQuantity: 0 } }),
-    })) } : current);
-  }
-
-  function clearExits() {
-    setChecklist((current) => current.exitingIds.size ? { ...current, exitingIds: new Set() } : current);
+    updatePickingProducts(resetPickedProgress);
   }
 
   function finishExit(id: string) {
     setChecklist((current) => {
-      if (!current.exitingIds.has(id)) return current;
-      const exitingIds = new Set(current.exitingIds);
-      exitingIds.delete(id);
-      return { ...current, exitingIds };
+      if (!current.exitingCards.has(id)) return current;
+      const exitingCards = new Map(current.exitingCards);
+      exitingCards.delete(id);
+      return { ...current, exitingCards };
     });
   }
 
@@ -337,12 +378,12 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
       ? allProducts.filter((product) => product.removedFromStockList)
       : products.filter((product) => filter === "all" ||
         isProductComplete(product) === (filter === "completed") ||
-        (filter === "pending" && exitingIds.has(product.id)),
+        exitingCards.has(product.id),
       );
     return filtered
       .filter((product) => matchesSearch(product, query, isXlsx))
-      .sort((a, b) => (filter === "pending" ? 0 : Number(isProductComplete(a)) - Number(isProductComplete(b))) || a.originalIndex - b.originalIndex);
-  }, [allProducts, exitingIds, filter, isXlsx, products, search]);
+      .sort((a, b) => (filter === "all" || filter === "removed" ? Number(isProductComplete(a)) - Number(isProductComplete(b)) : 0) || a.originalIndex - b.originalIndex);
+  }, [allProducts, exitingCards, filter, isXlsx, products, search]);
 
   const groupedProducts = useMemo(() => {
     if (isXlsx || isFbs) {
@@ -389,12 +430,26 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
     );
   }
 
+  const feedbackNotice = feedback && (
+    <div role="status" className={`flex items-center gap-3 rounded-2xl border px-4 text-sm font-semibold shadow-sm ${isFbs ? "mt-2 py-2" : "mb-6 py-3.5"} ${feedback.type === "success" ? "border-teal/20 bg-mint text-teal" : "border-coral/30 bg-coral/10 text-coral"}`}>
+      <div className={`grid size-7 shrink-0 place-items-center rounded-full ${feedback.type === "success" ? "bg-teal text-white" : "bg-coral text-white"}`}>
+        {feedback.type === "success" ? <Check size={15} strokeWidth={3} /> : <AlertTriangle size={15} />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="break-words">{feedback.title}</p>
+        {feedback.detail && <p className="mt-0.5 text-xs font-medium opacity-75">{feedback.detail}</p>}
+      </div>
+      <button type="button" onClick={() => setFeedback(null)} aria-label="Κλείσιμο μηνύματος"><X size={16} /></button>
+    </div>
+  );
+
   return (
     <main className="min-h-screen bg-cream text-ink">
       {isScannerOpen && (
         <BarcodeScanner
           expectedProduct={scannerTargetProduct}
           destinationLabel={scannerDestination ? destinationLabels[scannerDestination] : undefined}
+          instructions={isFbs && !scannerTargetId ? "Σκάναρε το EAN. Ένα τεμάχιο ολοκληρώνεται αυτόματα. Για περισσότερα τεμάχια ανοίγει η κάρτα του προϊόντος." : undefined}
           onDetected={handleCameraDetected}
           onClose={closeScanner}
         />
@@ -419,57 +474,49 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
           <p className="mt-2 text-sm text-muted">{order.sourceName} <span className="mx-2 text-line">·</span> έτοιμη για συλλογή</p>
           {isFbs && <FbsWorkbookExport order={order} onAttach={attachFbsWorkbook} />}
         </div>
-        {feedback && <div className={`mb-6 flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-sm font-semibold shadow-sm ${feedback.type === "success" ? "border-teal/20 bg-mint text-teal" : "border-coral/30 bg-coral/10 text-coral"}`}><div className={`grid size-7 shrink-0 place-items-center rounded-full ${feedback.type === "success" ? "bg-teal text-white" : "bg-coral text-white"}`}>{feedback.type === "success" ? <Check size={15} strokeWidth={3} /> : <AlertTriangle size={15} />}</div><div className="min-w-0 flex-1"><p className="truncate">{feedback.title}</p>{feedback.detail && <p className="mt-0.5 text-xs font-medium opacity-75">{feedback.detail}</p>}</div><button type="button" onClick={() => setFeedback(null)} aria-label="Κλείσιμο μηνύματος"><X size={16} /></button></div>}
+        {!isFbs && feedbackNotice}
         <div className="sticky top-[73px] z-10 -mx-5 mb-1 border-y border-line/80 bg-cream/90 px-5 py-2 backdrop-blur-md sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
           <div className="mx-auto max-w-[1440px]">
             {!isFbs && !!order.warnings?.length && <p className="mb-2 text-xs font-bold text-coral">Μερική λίστα · {order.warnings.length} προβληματικές γραμμές — έλεγξε το {settings.format}</p>}
             <ProgressHeader compact productCount={products.length} unitCount={unitCount} pickedUnits={pickedUnits} completedProducts={completedProducts} />
             {fbsProgress && (
-              <div aria-label="Πρόοδος ανά προορισμό" className="mt-2 flex flex-wrap gap-2 text-xs font-semibold tabular-nums">
-                <span className="rounded-lg border border-line bg-white px-2.5 py-1">Κατάστημα {pickedUnits - fbsProgress.pickedQuantity} / {unitCount - fbsProgress.quantity} τεμ.</span>
-                <span className="rounded-lg border border-teal/20 bg-mint px-2.5 py-1">FBS {fbsProgress.pickedQuantity} / {fbsProgress.quantity} τεμ.</span>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div aria-label="Πρόοδος ανά προορισμό" className="flex flex-wrap gap-1.5 text-xs font-semibold tabular-nums sm:gap-2">
+                  <span className="rounded-lg border border-line bg-white px-2.5 py-1">Κατάστημα {pickedUnits - fbsProgress.pickedQuantity} / {unitCount - fbsProgress.quantity} τεμ.</span>
+                  <span className="rounded-lg border border-teal/20 bg-mint px-2.5 py-1">FBS {fbsProgress.pickedQuantity} / {fbsProgress.quantity} τεμ.</span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Σάρωση με κάμερα"
+                  onClick={() => openProductScanner(null)}
+                  className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal px-3 text-sm font-bold text-white transition hover:bg-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                >
+                  <Camera size={19} aria-hidden="true" />
+                  <span className="hidden min-[380px]:inline">Σάρωση</span>
+                </button>
               </div>
             )}
+            {isFbs && feedbackNotice}
           </div>
         </div>
         {isFbs && (
           <form
             aria-label="Σάρωση EAN"
-            className="mt-6 grid grid-cols-1 items-end gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 md:grid-cols-[minmax(11rem,0.65fr)_minmax(0,1fr)_auto]"
+            className="mt-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-2xl border border-line bg-white p-4"
             onSubmit={(event) => {
               event.preventDefault();
               const input = scanInputRef.current;
-              if (!scanDestination || !input || !input.value.trim()) return;
-              handleScan(input.value, null, scanDestination);
+              if (!input || !input.value.trim()) return;
+              handleScan(input.value);
               input.value = "";
               input.focus();
             }}
           >
             <label className="grid min-w-0 gap-1 text-xs font-bold">
-              Προορισμός σάρωσης
-              <select
-                value={scanDestination}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setScanDestination(value === "store" || value === "fbs" ? value : "");
-                }}
-                className="h-10 w-full min-w-0 rounded-lg border border-line bg-white px-2 text-sm"
-              >
-                <option value="">Επίλεξε προορισμό</option>
-                <option value="store">Κατάστημα</option>
-                <option value="fbs">FBS</option>
-              </select>
-            </label>
-            <label className="grid min-w-0 gap-1 text-xs font-bold">
               Κωδικός EAN
-              <input ref={scanInputRef} inputMode="numeric" autoComplete="off" disabled={!scanDestination} className="h-10 w-full min-w-0 rounded-lg border border-line px-3 text-sm disabled:bg-cream" />
+              <input ref={scanInputRef} inputMode="numeric" autoComplete="off" className="h-10 w-full min-w-0 rounded-lg border border-line px-3 text-sm" />
             </label>
-            <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:justify-self-end md:col-span-1">
-              <button type="submit" disabled={!scanDestination} className="h-10 rounded-lg bg-teal px-3 text-sm font-bold text-white disabled:bg-line disabled:text-muted">Καταχώριση</button>
-              <button type="button" disabled={!scanDestination} onClick={() => { if (scanDestination) openProductScanner(null, scanDestination); }} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-line px-3 text-sm font-bold text-teal disabled:text-muted">
-                <Camera size={16} aria-hidden="true" /> Κάμερα
-              </button>
-            </div>
+            <button type="submit" className="h-10 rounded-lg border border-teal/20 bg-white px-3 text-sm font-bold text-teal transition hover:bg-mint">Καταχώριση</button>
           </form>
         )}
         <div className="mt-7">
@@ -494,27 +541,30 @@ export default function ChecklistPage({ source = "pdf" }: { source?: keyof typeo
               </div>
               <div className="space-y-3">
                 {group.products.map((product) => {
-                  const exiting = exitingIds.has(product.id);
+                  const departing = exitingCards.get(product.id);
                   const card = (
                     <ProductRow
                       key={product.id}
-                      product={product}
+                      product={departing ?? product}
                       onChangeQuantity={updateQuantity}
                       onCollect={openProductScanner}
                       onAdjustDestination={isFbs ? updateDestination : undefined}
                       onEditFbsQuantity={isFbs ? updateFbsQuantity : undefined}
                       onToggleCompletion={isXlsx ? toggleCompletion : undefined}
                       onSetRemoved={isXlsx ? setProductRemoved : undefined}
-                      onReturnToPending={exiting ? undefined : returnToPending}
+                      onReturnToPending={departing && filter === "pending" ? undefined : returnToPending}
                     />
                   );
                   if (!isFbs) return card;
                   return (
                     <div
                       key={product.id}
-                      inert={exiting}
-                      className={exiting ? "picking-card-exit" : undefined}
-                      onAnimationEnd={exiting ? (event) => {
+                      id={product.id}
+                      tabIndex={-1}
+                      inert={!!departing}
+                      className={`scroll-mt-64 rounded-[22px] focus:outline-2 focus:outline-offset-2 focus:outline-teal sm:scroll-mt-60 ${departing ? "picking-card-exit" : ""}`}
+                      data-direction={departing ? (filter === "completed" ? "down" : "up") : undefined}
+                      onAnimationEnd={departing ? (event) => {
                         if (event.target === event.currentTarget) finishExit(product.id);
                       } : undefined}
                     >

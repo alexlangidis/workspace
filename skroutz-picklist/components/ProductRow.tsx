@@ -82,7 +82,7 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
   }
 
   return (
-    <article className={`product-row group flex flex-col gap-4 rounded-[22px] border bg-white p-4 transition sm:flex-row ${showAllocation ? "sm:items-start" : "sm:items-center"} ${onSetRemoved ? "relative sm:pr-14" : ""} ${isComplete ? "border-teal/30" : "border-line hover:border-teal/35 hover:shadow-[0_12px_35px_rgba(15,28,26,0.06)]"}`}>
+    <article className={`product-row group gap-4 rounded-[22px] border bg-white p-4 transition sm:flex-row ${showAllocation ? "grid grid-cols-[auto_minmax(0,1fr)] items-center sm:flex sm:items-start" : "flex flex-col sm:items-center"} ${onSetRemoved ? "relative sm:pr-14" : ""} ${isComplete ? "border-teal/30" : "border-line hover:border-teal/35 hover:shadow-[0_12px_35px_rgba(15,28,26,0.06)]"}`}>
       {onSetRemoved && !removed && (
         <button
           type="button"
@@ -98,8 +98,9 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
         {product.image ? <Image src={product.image} alt="" width={92} height={92} unoptimized className="size-full object-contain p-2" /> : <PlaceholderIcon size={28} className="text-muted/60" />}
         {isComplete && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-teal text-white"><Check size={14} strokeWidth={3} /></span>}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className={`min-w-0 flex-1 ${showAllocation ? "max-sm:text-right" : ""}`}>
         <h3 className="font-display text-[16px] font-semibold leading-snug tracking-[-0.025em] text-ink sm:text-[17px]">{product.title}</h3>
+        {showAllocation && <p className="mt-1 text-sm font-medium text-ink/75">Σύνολο <strong className="font-bold tabular-nums">{product.quantity} τεμ.</strong></p>}
         {isComplete && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-mint px-2.5 py-1 text-xs font-bold text-teal"><Check size={13} strokeWidth={3} /> Ολοκληρώθηκε</p>}
         {showStock && product.category && product.category !== XLSX_DEFAULT_CATEGORY && (
           <p className="mt-1 text-xs font-medium leading-snug text-muted">{product.category}</p>
@@ -125,7 +126,7 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
         )}
       </div>
       {showAllocation ? (
-        <div className={`w-full overflow-hidden rounded-2xl border bg-white sm:w-[320px] ${editingFbs ? "border-teal/40" : "border-line"}`}>
+        <div className={`col-span-2 w-full overflow-hidden rounded-2xl border bg-white sm:w-[320px] ${editingFbs ? "border-teal/40" : "border-line"}`}>
           {destinations.map((destination) => {
             const { quantity, pickedQuantity } = getDestinationProgress(product, destination);
             const label = destinationLabels[destination];
@@ -182,7 +183,7 @@ export function ProductRow({ product, onChangeQuantity, onCollect, onAdjustDesti
           })}
           {editingFbs && onEditFbsQuantity && <FbsQuantityEditor product={product} onSave={onEditFbsQuantity} onClose={closeFbsEditor} />}
           {canReturnToPending && (
-            <button type="button" onClick={() => { closeFbsEditor(); onReturnToPending?.(product.id); }} aria-label={`Επιστροφή στα εκκρεμή: ${product.ean}`} className="inline-flex h-11 w-full items-center justify-center gap-2 border-t border-line bg-white text-sm font-bold text-ink transition hover:bg-cream">
+            <button type="button" onClick={() => { closeFbsEditor(); onReturnToPending?.(product.id); }} aria-label={`Επιστροφή στα εκκρεμή: ${product.ean}`} className="inline-flex h-11 w-full items-center justify-center gap-2 border-t border-teal/20 bg-teal/10 text-sm font-bold text-teal transition hover:bg-teal/20 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-teal">
               <Undo2 size={16} aria-hidden="true" /> Στα εκκρεμή
             </button>
           )}
